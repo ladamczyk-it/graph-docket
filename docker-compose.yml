@@ -1,0 +1,22 @@
+services:
+  graph-docket:
+    image: ghcr.io/ladamczyk-it/graph-docket:${GRAPH_DOCKET_VERSION:-0.1.0}
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    ports:
+      - 127.0.0.1:8100:8080
+    volumes:
+      - graph-docket-data:/data
+      # The folder, not the file: editors replace files, which a single-file mount never sees.
+      - ./config:/config:ro
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  graph-docket-data:
