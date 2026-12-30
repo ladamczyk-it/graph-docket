@@ -1,6 +1,6 @@
 services:
   graph-docket:
-    image: ghcr.io/ladamczyk-it/graph-docket:${GRAPH_DOCKET_VERSION:-0.1.0}
+    image: ghcr.io/ladamczyk-it/graph-docket:${GRAPH_DOCKET_VERSION:-0.1.1}
     restart: unless-stopped
     init: true
     env_file: .env
