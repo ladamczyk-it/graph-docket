@@ -1,6 +1,6 @@
 {
   "name": "graph-docket",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Self-hosted code graph MCP server, reindexed by GitHub push webhooks",
   "private": true,
   "type": "module",
