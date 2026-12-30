@@ -46,8 +46,13 @@ export async function loadGraph(file: string): Promise<Graph> {
 const describe = (node: Node) =>
   node.source_file ? `${node.label} (${node.source_file}:${node.source_location?.replace(/^L/, '') ?? '?'})` : node.label;
 
-/** JSON entries (package.json, tsconfig keys) are well connected but rarely what was asked for, so they rank after code. */
-const isJson = (node: Node) => Number(node.source_file?.endsWith('.json') ?? false);
+const TEST_FILE = /(^|\/)(test|tests|__tests__)\/|\.(e2e-)?(spec|test)\.[jt]sx?$/;
+
+/** Lower comes first: app code, then JSON (well connected, rarely wanted), then tests and nodes with no source file. */
+function rank({ source_file }: Node): number {
+  if (!source_file || TEST_FILE.test(source_file)) return 2;
+  return source_file.endsWith('.json') ? 1 : 0;
+}
 
 function score(node: Node, query: string, terms: string[]): number {
   const label = node.label.toLowerCase().replace(/^\.|\(\)$/g, '');
@@ -64,8 +69,13 @@ export function queryGraph(graph: Graph, query: string, tokenBudget = 2000, maxD
   const seeds = [...graph.nodes.values()]
     .map((node) => ({ node, value: score(node, lower, terms) }))
     .filter((s) => s.value > 0)
-    // An exact label match stays on top, JSON or not.
-    .sort((a, b) => Number(b.value >= 100) - Number(a.value >= 100) || isJson(a.node) - isJson(b.node) || b.value - a.value)
+    // An exact label match beats JSON, but not app code when it sits in a test.
+    .sort((a, b) =>
+      Number(rank(a.node) === 2) - Number(rank(b.node) === 2) ||
+      Number(b.value >= 100) - Number(a.value >= 100) ||
+      rank(a.node) - rank(b.node) ||
+      b.value - a.value,
+    )
     .slice(0, 5);
   if (seeds.length === 0) return `No node matches "${query}".`;
 
@@ -112,7 +122,7 @@ export function queryGraph(graph: Graph, query: string, tokenBudget = 2000, maxD
 export function godNodes(graph: Graph, limit = 10): string {
   return [...graph.nodes.values()]
     .map((node) => ({ node, degree: graph.adjacency.get(node.id)!.length }))
-    .sort((a, b) => isJson(a.node) - isJson(b.node) || b.degree - a.degree)
+    .sort((a, b) => rank(a.node) - rank(b.node) || b.degree - a.degree)
     .slice(0, limit)
     .map(({ node, degree }) => `${degree}\t${describe(node)}`)
     .join('\n');

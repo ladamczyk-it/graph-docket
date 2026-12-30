@@ -50,6 +50,17 @@ test('JSON nodes rank after code unless named exactly', () => {
   assert.match(matches[1], /AuthController/);
 });
 
+test('tests and sourceless nodes rank last, even on an exact name', () => {
+  const files = ['test/helpers/factory.ts', 'src/a.spec.js', 'src/b.test.tsx', 'src/c.e2e-spec.jsx', 'src/__tests__/d.ts', ''];
+  const nodes = [
+    ...files.map((source_file, i) => ({ id: `t${i}`, label: 'auth()', source_file })),
+    { id: 'app', label: 'AuthGuard', source_file: 'src/latest/openapi-spec.ts' },
+  ];
+  const graph = { nodes: new Map(nodes.map((n) => [n.id, n])), adjacency: new Map(nodes.map((n) => [n.id, []])) };
+  assert.match(godNodes(graph, 1), /AuthGuard/);
+  assert.match(queryGraph(graph, 'auth'), /^match: AuthGuard/);
+});
+
 // Needs real git and graphify (GRAPHIFY_BIN or on PATH); only GitHub itself is faked.
 test('push webhook indexes a branch and MCP serves it', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gd-e2e-'));
