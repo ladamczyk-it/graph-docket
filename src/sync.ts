@@ -12,7 +12,7 @@ export interface SyncOptions {
   log?: (message: string) => void;
 }
 
-/** Turns pushes and config changes into index jobs, run one at a time to keep the Pi's memory flat. */
+/** Turns pushes and config changes into index jobs, run one at a time to keep memory flat on a small host. */
 export class Sync {
   repos: RepoConfig[] = [];
   private readonly pending = new Map<string, () => Promise<void>>();

@@ -1,5 +1,5 @@
 [
-  { "repo": "ladamczyk-it/merge-verdict" },
-  { "repo": "ladamczyk-it/qoq", "branches": ["main", "release/*"] },
-  { "repo": "ladamczyk-it/cv", "branches": ["*"] }
+  { "repo": "your-name/app" },
+  { "repo": "your-org/library", "branches": ["main", "release/*"] },
+  { "repo": "your-name/website", "branches": ["*"] }
 ]

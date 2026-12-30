@@ -6,73 +6,69 @@ deletes the clone. MCP is read-only.
 
 Tools: `list_projects`, `query_graph`, `get_god_nodes`.
 
-## Install on the Pi
+## Install
 
-### 1. Create the GitHub App
+Needs a host with Docker Compose (`linux/amd64` or `linux/arm64`), a public HTTPS name for the GitHub
+webhook, and a reverse proxy in front of the container.
 
-GitHub → Settings → Developer settings → GitHub Apps → **New GitHub App**.
+### 1. Create and install the GitHub App
 
-| Field | Value |
+The server authenticates only as a GitHub App; personal access tokens are not supported.
+
+1. Go to **GitHub → Settings → Developer settings → GitHub Apps → New GitHub App**. For an App owned
+   by an organization, start from the organization's settings instead.
+2. **GitHub App name**: any free name, such as `graph-docket-<your-name>`. **Homepage URL**: any URL,
+   such as this repo's.
+3. Under **Webhook**, keep **Active** checked and set the **Webhook URL** to
+   `https://<webhook-domain>/webhooks/github`. You can change it once your proxy is running.
+4. Set the **Webhook secret** to the output of `openssl rand -hex 32` and save it for `.env`.
+5. Under **Repository permissions**, set **Contents** to **Read-only**. GitHub adds **Metadata**
+   itself. Grant nothing else.
+6. Under **Subscribe to events**, check **Push**.
+7. Under **Where can this GitHub App be installed?**, pick **Only on this account**, or **Any
+   account** to index repos of other accounts or organizations too.
+8. Click **Create GitHub App**, note the **App ID**, then **Generate a private key** (downloads a
+   `.pem`).
+9. Open **Install App**, install it on your account or organization and pick the repositories to
+   index. No Installation ID is needed: the server looks it up per repo.
+
+| From GitHub | In `.env` |
 |---|---|
-| Name, homepage URL | `graph-docket`, this repo's URL |
-| Webhook URL | `https://graph-app.adamczyk.ovh/webhooks/github` |
-| Webhook secret | output of `openssl rand -hex 32` |
-| Repository permissions | **Contents: Read-only** (Metadata is added automatically) |
-| Subscribe to events | **Push** |
-| Where can it be installed | **Any account** |
+| App ID | `GITHUB_APP_ID` |
+| Private key `.pem`, on one line (see "Run it" below) | `GITHUB_APP_PRIVATE_KEY` |
+| Webhook secret | `GITHUB_WEBHOOK_SECRET` |
 
-Create it, note the **App ID**, **Generate a private key** (downloads a `.pem`), then **Install App**
-on your account (and on any org, such as `saashub-it`) and pick the repositories.
+An App installable on any account can be installed by anyone. Pushes from repos missing from
+`repos.json` are answered `200 ignored` and nothing is cloned or stored.
 
-Anyone can install a public App. Pushes from repos missing from `repos.json` are answered
-`200 ignored` and nothing is cloned or stored.
+### 2. Reverse proxy
 
-### 2. DNS and certificate
+The container listens on `127.0.0.1:8100` only. Put a TLS reverse proxy in front of it:
 
-1. Public DNS: `graph-app.adamczyk.ovh` → the same address as `pr-app.adamczyk.ovh`.
-2. Local DNS: `graph-docket.mcp.lan` → the Pi.
-3. Add the public name to the certificate. List the current names first, because certbot replaces
-   the whole list:
+- **Public** (`<webhook-domain>`): forward `/webhooks/github` and nothing else. Allow request bodies of
+  at least 5 MB.
+- **Private** (`<mcp-host>`, LAN or VPN): forward `/mcp`. **It has no login, so never expose it to the
+  internet.** Add `<mcp-host>` to `ALLOWED_HOSTS`.
 
-   ```bash
-   sudo certbot certificates --cert-name adamczyk.ovh
-   sudo certbot certonly --cert-name adamczyk.ovh --expand --webroot -w /var/www/certbot \
-     -d <every current name, comma separated>,graph-app.adamczyk.ovh
-   ```
+### 3. Run it
 
-4. In the `nginx` repo, commit and push `sites-enabled/graph-docket.conf`.
-
-### 3. Publish the image
-
-From a clean tree, with `graphify` on PATH or in `GRAPHIFY_BIN` (the script runs the tests):
+Download `docker-compose.yml`, `default.env.example` and `repos.example.json` from the
+[latest release](https://github.com/ladamczyk-it/graph-docket/releases/latest) into a new folder:
 
 ```bash
-./scripts/release.sh 0.1.0     # bumps versions and tags; never pushes
-git push --follow-tags
-```
-
-The `Release` workflow tests, builds `linux/arm64` and `linux/amd64`, and pushes to GHCR.
-If the GHCR package is private, run `docker login ghcr.io` on the Pi once, with a token that has
-`read:packages`.
-
-### 4. Run it
-
-Copy `docker-compose.yml`, `.env.example` and `config/repos.example.json` to a new folder on the Pi:
-
-```bash
-mkdir -p ~/graph-docket/config && cd ~/graph-docket   # copy the three files here
-cp .env.example .env && chmod 600 .env                # fill in
+mkdir -p ~/graph-docket/config && cd ~/graph-docket   # put the three files here
+cp default.env.example .env && chmod 600 .env        # fill in
 cp repos.example.json config/repos.json               # list your repos
 awk '{printf "%s\\n", $0}' app.private-key.pem        # value for GITHUB_APP_PRIVATE_KEY
 docker compose up -d
-curl -s http://127.0.0.1:8100/health                # or your GRAPH_DOCKET_PORT
+curl -s http://127.0.0.1:8100/health    # or your GRAPH_DOCKET_PORT
 docker compose logs -f
 ```
 
-### 5. Connect Claude Code
+### 4. Connect Claude Code
 
 ```bash
-claude mcp add --transport http --scope user graph-docket https://graph-docket.mcp.lan/mcp
+claude mcp add --transport http --scope user graph-docket https://<mcp-host>/mcp
 ```
 
 ## repos.json
@@ -106,3 +102,16 @@ npm run build && node --env-file=.env build/src/server.js
 
 Env: `PORT` (8080), `GRAPH_DOCKET_DATA_DIR` (`./data`), `REPOS_FILE` (`config/repos.json`),
 `GRAPHIFY_BIN` (`graphify`), `ALLOWED_HOSTS` (`localhost,127.0.0.1`).
+
+## Releasing
+
+From a clean tree, with `graphify` on PATH or in `GRAPHIFY_BIN` (the script runs the tests):
+
+```bash
+./scripts/release.sh <version> # bumps versions and tags; never pushes
+git push --follow-tags
+```
+
+The `Release` workflow tests, builds `linux/arm64` and `linux/amd64`, and pushes to GHCR.
+If the GHCR package is private, run `docker login ghcr.io` on the host once, with a token that has
+`read:packages`.
