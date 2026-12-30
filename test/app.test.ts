@@ -10,7 +10,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { createApp } from '../src/app.js';
 import { branchMatches, parseRepo } from '../src/config.js';
-import { loadGraph, queryGraph } from '../src/graphStore.js';
+import { godNodes, loadGraph, queryGraph } from '../src/graphStore.js';
 import { GraphifyIndexer } from '../src/indexer.js';
 import { Registry } from '../src/registry.js';
 import { Sync } from '../src/sync.js';
@@ -37,6 +37,17 @@ test('query respects the token budget', async () => {
   const out = queryGraph(await loadGraph(join(dir, 'graph.json')), 'handler0', 100, 2);
   assert.ok(out.length < 450, `${out.length}`);
   assert.match(out, /truncated/);
+});
+
+test('JSON nodes rank after code unless named exactly', () => {
+  const node = (id: string, label: string, source_file: string) => ({ id, label, source_file });
+  const nodes = [node('p', 'auth', 'package.json'), node('a', 'author', 'package.json'), node('c', 'AuthController', 'auth.ts')];
+  const edge = { source: 'p', target: 'a', relation: 'contains' };
+  const graph = { nodes: new Map(nodes.map((n) => [n.id, n])), adjacency: new Map([['p', [edge]], ['a', [edge]], ['c', []]]) };
+  assert.match(godNodes(graph, 1), /AuthController/);
+  const matches = queryGraph(graph, 'auth').split('\n');
+  assert.match(matches[0], /^match: auth \(package/);
+  assert.match(matches[1], /AuthController/);
 });
 
 // Needs real git and graphify (GRAPHIFY_BIN or on PATH); only GitHub itself is faked.
