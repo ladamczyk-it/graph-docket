@@ -5,7 +5,7 @@ services:
     init: true
     env_file: .env
     ports:
-      - 127.0.0.1:8100:8080
+      - 127.0.0.1:${GRAPH_DOCKET_PORT:-8100}:8080
     volumes:
       - graph-docket-data:/data
       # The folder, not the file: editors replace files, which a single-file mount never sees.

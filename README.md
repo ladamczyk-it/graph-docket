@@ -62,7 +62,7 @@ cp .env.example .env && chmod 600 .env                # fill in
 cp repos.example.json config/repos.json               # list your repos
 awk '{printf "%s\\n", $0}' app.private-key.pem        # value for GITHUB_APP_PRIVATE_KEY
 docker compose up -d
-curl -s http://127.0.0.1:8100/health
+curl -s http://127.0.0.1:8100/health                # or your GRAPH_DOCKET_PORT
 docker compose logs -f
 ```
 
