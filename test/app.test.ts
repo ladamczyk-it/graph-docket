@@ -50,6 +50,12 @@ test('JSON nodes rank after code unless named exactly', () => {
   assert.match(matches[1], /AuthController/);
 });
 
+test('YAML ranks with JSON, after code', () => {
+  const nodes = ['refData.yml', 'ci.yaml', 'auth.ts'].map((source_file) => ({ id: source_file, label: `auth-${source_file}`, source_file }));
+  const graph = { nodes: new Map(nodes.map((n) => [n.id, n])), adjacency: new Map(nodes.map((n) => [n.id, []])) };
+  assert.match(queryGraph(graph, 'auth'), /^match: auth-auth\.ts/);
+});
+
 test('tests and sourceless nodes rank last, even on an exact name', () => {
   const files = ['test/helpers/factory.ts', 'src/a.spec.js', 'src/b.test.tsx', 'src/c.e2e-spec.jsx', 'src/__tests__/d.ts', ''];
   const nodes = [

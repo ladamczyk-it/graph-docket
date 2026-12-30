@@ -48,10 +48,10 @@ const describe = (node: Node) =>
 
 const TEST_FILE = /(^|\/)(test|tests|__tests__)\/|\.(e2e-)?(spec|test)\.[jt]sx?$/;
 
-/** Lower comes first: app code, then JSON (well connected, rarely wanted), then tests and nodes with no source file. */
+/** Lower comes first: app code, then JSON and YAML (data, rarely wanted), then tests and nodes with no source file. */
 function rank({ source_file }: Node): number {
   if (!source_file || TEST_FILE.test(source_file)) return 2;
-  return source_file.endsWith('.json') ? 1 : 0;
+  return /\.(json|ya?ml)$/.test(source_file) ? 1 : 0;
 }
 
 function score(node: Node, query: string, terms: string[]): number {
