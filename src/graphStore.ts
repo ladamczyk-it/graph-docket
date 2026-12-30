@@ -54,11 +54,16 @@ function rank({ source_file }: Node): number {
   return /\.(json|ya?ml)$/.test(source_file) ? 1 : 0;
 }
 
+/** `AuthController`, `auth.guard.ts` and `useAUTH_token` all contain the word `auth`; `author` does not. */
+const words = (label: string) =>
+  label.replace(/(\p{Ll}|\p{N})(\p{Lu})|(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1$3 $2$4').toLowerCase().split(/[^\p{L}\p{N}]+/u);
+
 function score(node: Node, query: string, terms: string[]): number {
   const label = node.label.toLowerCase().replace(/^\.|\(\)$/g, '');
   const rest = `${node.id} ${node.source_file ?? ''}`.toLowerCase();
+  const whole = words(node.label);
   let total = label === query ? 100 : 0;
-  for (const term of terms) total += label === term ? 50 : label.includes(term) ? 10 : rest.includes(term) ? 1 : 0;
+  for (const term of terms) total += label === term ? 50 : whole.includes(term) ? 10 : label.includes(term) ? 3 : rest.includes(term) ? 1 : 0;
   return total;
 }
 

@@ -56,6 +56,14 @@ test('YAML ranks with JSON, after code', () => {
   assert.match(queryGraph(graph, 'auth'), /^match: auth-auth\.ts/);
 });
 
+test('a whole word beats a fragment of a longer one', () => {
+  const labels = ['apiUnauthorizedResponse', 'eventAuthoring.ts', 'AuthController', 'auth.guard.ts', 'useAUTHToken'];
+  const nodes = labels.map((label) => ({ id: label, label, source_file: 'src/a.ts' }));
+  const graph = { nodes: new Map(nodes.map((n) => [n.id, n])), adjacency: new Map(nodes.map((n) => [n.id, []])) };
+  const matches = queryGraph(graph, 'auth').split('\n').map((line) => line.split(' ')[1]);
+  assert.deepEqual(matches, ['AuthController', 'auth.guard.ts', 'useAUTHToken', 'apiUnauthorizedResponse', 'eventAuthoring.ts']);
+});
+
 test('tests and sourceless nodes rank last, even on an exact name', () => {
   const files = ['test/helpers/factory.ts', 'src/a.spec.js', 'src/b.test.tsx', 'src/c.e2e-spec.jsx', 'src/__tests__/d.ts', ''];
   const nodes = [
