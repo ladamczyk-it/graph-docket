@@ -15,7 +15,7 @@ GitHub → Settings → Developer settings → GitHub Apps → **New GitHub App*
 | Field | Value |
 |---|---|
 | Name, homepage URL | `graph-docket`, this repo's URL |
-| Webhook URL | `https://graph-docket.adamczyk.ovh/webhooks/github` |
+| Webhook URL | `https://graph-app.adamczyk.ovh/webhooks/github` |
 | Webhook secret | output of `openssl rand -hex 32` |
 | Repository permissions | **Contents: Read-only** (Metadata is added automatically) |
 | Subscribe to events | **Push** |
@@ -29,7 +29,7 @@ Anyone can install a public App. Pushes from repos missing from `repos.json` are
 
 ### 2. DNS and certificate
 
-1. Public DNS: `graph-docket.adamczyk.ovh` → the same address as `pr-app.adamczyk.ovh`.
+1. Public DNS: `graph-app.adamczyk.ovh` → the same address as `pr-app.adamczyk.ovh`.
 2. Local DNS: `graph-docket.mcp.lan` → the Pi.
 3. Add the public name to the certificate. List the current names first, because certbot replaces
    the whole list:
@@ -37,7 +37,7 @@ Anyone can install a public App. Pushes from repos missing from `repos.json` are
    ```bash
    sudo certbot certificates --cert-name adamczyk.ovh
    sudo certbot certonly --cert-name adamczyk.ovh --expand --webroot -w /var/www/certbot \
-     -d <every current name, comma separated>,graph-docket.adamczyk.ovh
+     -d <every current name, comma separated>,graph-app.adamczyk.ovh
    ```
 
 4. In the `nginx` repo, commit and push `sites-enabled/graph-docket.conf`.
