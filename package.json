@@ -10,7 +10,8 @@
   "scripts": {
     "build": "tsc",
     "start": "node build/src/server.js",
-    "test": "npm run build && node --test build/test/*.test.js"
+    "test": "npm run build && node --test build/test/*.test.js",
+    "version": "node scripts/sync-compose-version.mjs && git add docker-compose.yml"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

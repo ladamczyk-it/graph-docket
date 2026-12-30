@@ -1,8 +1,12 @@
+import { createRequire } from 'node:module';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { parseRepo, projectId } from './config.js';
 import { godNodes, loadGraph, type Graph } from './graphStore.js';
 import type { Registry } from './registry.js';
+
+// From build/src/, in the repo and in the image alike.
+const { version } = createRequire(import.meta.url)('../../package.json') as { version: string };
 
 /** Accepts a project id, any repo URL form, or a bare repo name when only one repo has it. */
 function resolve(registry: Registry, project: string, branch?: string) {
@@ -25,7 +29,7 @@ function resolve(registry: Registry, project: string, branch?: string) {
 const text = (value: string) => ({ content: [{ type: 'text' as const, text: value }] });
 
 export function createMcpServer(registry: Registry, query: (graph: Graph, q: string, budget?: number, depth?: number) => string) {
-  const server = new McpServer({ name: 'graph-docket', version: '0.1.0' });
+  const server = new McpServer({ name: 'graph-docket', version });
   const annotations = { readOnlyHint: true };
   const target = {
     project: z.string().describe('e.g. github.com/owner/repo, owner/repo or the repo name'),

@@ -44,8 +44,11 @@ Anyone can install a public App. Pushes from repos missing from `repos.json` are
 
 ### 3. Publish the image
 
+From a clean tree, with `graphify` on PATH or in `GRAPHIFY_BIN` (the script runs the tests):
+
 ```bash
-git tag v0.1.0 && git push origin v0.1.0
+./scripts/release.sh 0.1.0     # bumps versions and tags; never pushes
+git push --follow-tags
 ```
 
 The `Release` workflow tests, builds `linux/arm64` and `linux/amd64`, and pushes to GHCR.
