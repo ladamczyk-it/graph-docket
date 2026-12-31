@@ -10,8 +10,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { createApp } from '../src/app.js';
 import { branchMatches, parseRepo } from '../src/config.js';
-import { godNodes, loadGraph, queryGraph } from '../src/graphStore.js';
-import { GraphifyIndexer } from '../src/indexer.js';
+import { findCallers, godNodes, loadGraph, queryGraph } from '../src/graphStore.js';
+import { GraphifyIndexer, snippet } from '../src/indexer.js';
 import { Registry } from '../src/registry.js';
 import { Sync } from '../src/sync.js';
 
@@ -75,6 +75,50 @@ test('tests and sourceless nodes rank last, even on an exact name', () => {
   assert.match(queryGraph(graph, 'auth'), /^match: AuthGuard/);
 });
 
+test('find_callers follows one direction, drops noise and counts what it omits', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'gd-callers-'));
+  after(() => rm(dir, { recursive: true, force: true }));
+  const node = (id: string, source_file: string) => ({ id, label: `${id}()`, source_file, source_location: 'L2' });
+  const call = (source: string, target: string, relation = 'calls') => ({ source, target, relation });
+  const nodes = [
+    node('target', 'src/t.ts'), node('callee', 'src/c.ts'), node('direct', 'src/a.ts'), node('indirect', 'src/b.ts'),
+    node('spec', 'src/a.spec.ts'), node('sibling', 'src/s.ts'), { id: 'ext', label: 'ext', source_file: '' },
+  ];
+  const edges = [
+    call('target', 'callee'), call('direct', 'target'), call('direct', 'target', 'imports'), call('indirect', 'direct'),
+    call('spec', 'target'), call('sibling', 'callee'), call('target', 'ext'), call('sibling', 'ext'),
+  ];
+  await writeFile(join(dir, 'graph.json'), JSON.stringify({ nodes, edges }));
+  const graph = await loadGraph(join(dir, 'graph.json'));
+
+  const callers = findCallers(graph, 'target');
+  assert.match(callers, /3 callers in 3 files \(1 of them tests\)/);
+  assert.match(callers, /\[2\] indirect\(\)/);
+  assert.doesNotMatch(callers, /callee|sibling/);
+  assert.ok(callers.indexOf('src/b.ts') < callers.indexOf('src/a.spec.ts'), 'tests last');
+  assert.equal(callers.match(/\[1\] direct\(\)/g)?.length, 1);
+  const callees = findCallers(graph, 'target', { direction: 'callees' });
+  assert.match(callees, /1 callees/);
+  assert.doesNotMatch(callees, /direct|ext\(/);
+  assert.match(findCallers(graph, 'target', { tokenBudget: 100 }), /\d of 3 omitted .*token_budget=\d+/);
+  assert.match(findCallers(graph, 'nothing'), /No symbol/);
+
+  // The depth note appears only when something really lies deeper.
+  const chain = (length: number) => {
+    const ids = Array.from({ length }, (_, i) => `n${i}`);
+    const links = ids.slice(1).map((id, i) => ({ source: id, target: ids[i], relation: 'calls' }));
+    const map = new Map(ids.map((id) => [id, { id, label: id }]));
+    return { nodes: map, adjacency: new Map(ids.map((id) => [id, links.filter((e) => e.source === id || e.target === id)])) };
+  };
+  assert.doesNotMatch(findCallers(chain(7), 'n0'), /beyond depth/);
+  assert.match(findCallers(chain(8), 'n0'), /beyond depth/);
+});
+
+test('snippet keeps a multi-line call or signature together', () => {
+  assert.equal(snippet(['const a = f(', '  x,', ');', 'next();'], 1, 6), 'const a = f( x, );');
+  assert.equal(snippet(['export const f = (e: E): number =>', '  e.a;'], 1, 6), 'export const f = (e: E): number =>');
+});
+
 // Needs real git and graphify (GRAPHIFY_BIN or on PATH); only GitHub itself is faked.
 test('push webhook indexes a branch and MCP serves it', async () => {
   const root = await mkdtemp(join(tmpdir(), 'gd-e2e-'));
@@ -127,6 +171,9 @@ test('push webhook indexes a branch and MCP serves it', async () => {
   assert.equal(await push('me/app', 'refs/tags/v1'), 200);
   assert.equal(sync.queued, 0);
 
+  const graph = await loadGraph(registry.graphPath('github.com/me/app', 'main'));
+  assert.match(findCallers(graph, 'beta'), /1: export function alpha\(\) \{ return beta\(\); \}/);
+
   const second = await commit('export function gamma() { return 2; }\n');
   assert.equal(await push('me/app', 'refs/heads/main'), 202);
   await sync.idle();
@@ -141,6 +188,7 @@ test('push webhook indexes a branch and MCP serves it', async () => {
   assert.match(await call('query_graph', { project: 'app', query: 'gamma' }), /match: gamma/);
   assert.doesNotMatch(await call('query_graph', { project: 'me/app', query: 'alpha' }), /match: alpha/);
   assert.match(await call('get_god_nodes', { project: 'https://github.com/me/app' }), /a\.ts/);
+  assert.match(await call('query_graph', { project: 'app', query: 'gamma' }), new RegExp(`commit ${second}`));
   assert.match(await call('get_god_nodes', { project: 'nope' }), /Unknown project/);
 
   assert.equal((await fetch(`${url}/health`)).status, 200);
