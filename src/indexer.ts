@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, normalize } from 'node:path';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
@@ -27,8 +27,68 @@ export class GraphifyIndexer implements Indexer {
       timeout: 15 * 60_000,
       maxBuffer: 16 * 1024 * 1024,
     });
-    return readFile(join(dir, 'graphify-out', 'graph.json'), 'utf8');
+    return addEvidence(dir, await readFile(join(dir, 'graphify-out', 'graph.json'), 'utf8'));
   }
+}
+
+/** Bump when the stored graph changes shape: older indexes are rebuilt at startup. */
+export const GRAPH_FORMAT = 2;
+
+/** Relations whose source line is worth showing: calls, type use, inheritance. */
+const EVIDENCE = /^(calls|indirect_call|references|inherits|implements|extends|re_exports|dynamic_import)$/;
+const DATA_FILE = /\.(json|ya?ml|md)$/;
+const MAX_LINE = 200;
+
+/** The statement starting at line `at` (1-based): until brackets close or a body opens, at most `max` lines. */
+export function snippet(lines: string[], at: number, max: number): string | undefined {
+  const out: string[] = [];
+  let depth = 0;
+  for (const raw of lines.slice(at - 1, at - 1 + max)) {
+    const line = raw.trim();
+    out.push(line.length > MAX_LINE ? `${line.slice(0, MAX_LINE)}…` : line);
+    depth += (line.match(/[([]/g)?.length ?? 0) - (line.match(/[)\]]/g)?.length ?? 0);
+    if (depth <= 0 && !/(=|&&|\|\||\+|\.)$/.test(line)) break;
+  }
+  return out.join(' ').trim() || undefined;
+}
+
+interface Located {
+  source_file?: string;
+  source_location?: string;
+}
+
+/** The checkout is deleted after indexing, so declaration and call lines are copied into the graph now. */
+export async function addEvidence(dir: string, json: string): Promise<string> {
+  const graph = JSON.parse(json) as {
+    nodes: (Located & { signature?: string })[];
+    edges: (Located & { relation: string; context?: string; also_seen?: Located[]; lines?: { at: number; text: string }[] })[];
+  };
+  const files = new Map<string, string[]>();
+  const read = async ({ source_file, source_location }: Located, max: number) => {
+    const at = Number(source_location?.slice(1));
+    if (!source_file || !at || DATA_FILE.test(source_file) || normalize(source_file).startsWith('..')) return undefined;
+    let lines = files.get(source_file);
+    if (!lines) {
+      lines = await readFile(join(dir, source_file), 'utf8').then((s) => s.split('\n'), () => []);
+      files.set(source_file, lines);
+    }
+    const text = snippet(lines, at, max);
+    return text ? { at, text } : undefined;
+  };
+  for (const node of graph.nodes) {
+    // Line 1 is the file node itself, or an import rather than a declaration.
+    if (node.source_location !== 'L1') node.signature = (await read(node, 6))?.text;
+  }
+  for (const edge of graph.edges) {
+    if (!EVIDENCE.test(edge.relation) || edge.context === 'decorator') continue;
+    const found: { at: number; text: string }[] = [];
+    for (const place of [edge, ...(edge.also_seen ?? []).map((p) => ({ ...p, source_file: edge.source_file }))]) {
+      const line = await read(place, 4);
+      if (line && !found.some((f) => f.at === line.at)) found.push(line);
+    }
+    edge.lines = found;
+  }
+  return JSON.stringify(graph);
 }
 
 export interface Checkout {

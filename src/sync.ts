@@ -1,6 +1,6 @@
 import { branchMatches, loadRepos, projectId, type RepoConfig } from './config.js';
 import type { OpenRepo } from './github.js';
-import { checkout, type Indexer } from './indexer.js';
+import { checkout, GRAPH_FORMAT, type Indexer } from './indexer.js';
 import type { Registry } from './registry.js';
 
 export interface SyncOptions {
@@ -71,7 +71,7 @@ export class Sync {
     try {
       const graph = await indexer.index(source.dir);
       const nodeCount = (JSON.parse(graph) as { nodes: unknown[] }).nodes.length;
-      await registry.save({ project, branch, defaultBranch, lastCommit: source.commit, updatedAt: new Date().toISOString(), nodeCount }, graph);
+      await registry.save({ project, branch, defaultBranch, lastCommit: source.commit, updatedAt: new Date().toISOString(), nodeCount, format: GRAPH_FORMAT }, graph);
       this.log(`${project}@${branch}: indexed ${source.commit.slice(0, 7)}, ${nodeCount} nodes`);
     } finally {
       await source.dispose();
@@ -98,7 +98,7 @@ export class Sync {
         const wanted = [...heads].filter(([branch]) => branchMatches(config, branch, remote.defaultBranch));
         for (const [branch, head] of wanted) {
           const known = registry.get(project, branch);
-          if (known?.lastCommit !== head || known.defaultBranch !== remote.defaultBranch) {
+          if (known?.lastCommit !== head || known.defaultBranch !== remote.defaultBranch || known.format !== GRAPH_FORMAT) {
             this.enqueue(`${project}@${branch}`, () => this.index(config, branch));
           }
         }

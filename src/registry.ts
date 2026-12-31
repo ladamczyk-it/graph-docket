@@ -8,6 +8,7 @@ export interface Entry {
   lastCommit: string;
   updatedAt: string;
   nodeCount: number;
+  format?: number;
 }
 
 export async function writeAtomic(file: string, data: string): Promise<void> {

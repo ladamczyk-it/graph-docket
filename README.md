@@ -4,7 +4,11 @@ Self-hosted code graph MCP server. A GitHub push clones the branch, builds its g
 [graphify](https://pypi.org/project/graphifyy/) (tree-sitter only, no LLM, no API key), saves it and
 deletes the clone. MCP is read-only.
 
-Tools: `list_projects`, `query_graph`, `get_god_nodes`.
+Tools: `list_projects`, `find_callers`, `query_graph`, `get_god_nodes`.
+
+The server keeps, and `/mcp` serves, parts of your source: the declaration of each symbol and the lines
+that call or reference it. A secret hardcoded on one of those lines is readable by anyone who can reach
+`/mcp`.
 
 ## Install
 
