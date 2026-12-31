@@ -51,7 +51,7 @@ The container listens on `127.0.0.1:8100` only. Put a TLS reverse proxy in front
 
 - **Public** (`<webhook-domain>`): forward `/webhooks/github` and nothing else. Allow request bodies of
   at least 5 MB.
-- **Private** (`<mcp-host>`, LAN or VPN): forward `/mcp`. **It has no login, so never expose it to the
+- **Private** (`<mcp-host>`, LAN or VPN): forward `/mcp` and `/stats`. **Neither has a login, so never expose them to the
   internet.** Add `<mcp-host>` to `ALLOWED_HOSTS`.
 
 ### 3. Run it
@@ -74,6 +74,18 @@ docker compose logs -f
 ```bash
 claude mcp add --transport http --scope user graph-docket https://<mcp-host>/mcp
 ```
+
+## Is anyone calling it?
+
+`https://<mcp-host>/stats` returns MCP calls per day for the last 90 days, keyed by tool and the
+caller's user agent. `initialize` counts connections, so a client that connects and never calls a tool
+shows up too. Each call is also a line in `docker compose logs`.
+
+```bash
+curl -s https://<mcp-host>/stats
+```
+
+Keep `/stats` on the private proxy, like `/mcp`.
 
 ## repos.json
 

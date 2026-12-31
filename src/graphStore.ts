@@ -136,7 +136,7 @@ export function queryGraph(graph: Graph, query: string, tokenBudget = 2000, maxD
 const FOLLOW = new Set(['calls', 'indirect_call', 're_exports', 'inherits', 'implements', 'extends', 'dynamic_import']);
 /** Listed but not expanded: walking on from a whole file drifts into everything that imports it. */
 const ONCE = new Set(['imports', 'references']);
-const MAX_DEPTH = 6;
+const MAX_DEPTH = 10;
 const BLIND_SPOTS =
   'Static parsing only. It can miss calls through interfaces or dependency injection, dynamic dispatch, ' +
   'string keys and HTTP calls between repos, so check those by text search.';

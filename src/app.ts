@@ -4,10 +4,12 @@ import Fastify from 'fastify';
 import { queryGraph } from './graphStore.js';
 import { createMcpServer } from './mcp.js';
 import type { Registry } from './registry.js';
+import type { Stats } from './stats.js';
 import type { Sync } from './sync.js';
 
 export interface AppOptions {
   registry: Registry;
+  stats: Stats;
   sync: Sync;
   webhookSecret: string;
   allowedHosts: string[];
@@ -26,7 +28,7 @@ function signedBy(secret: string, body: Buffer, header: unknown): boolean {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-export function createApp({ registry, sync, webhookSecret, allowedHosts, indexerVersion }: AppOptions) {
+export function createApp({ registry, stats, sync, webhookSecret, allowedHosts, indexerVersion }: AppOptions) {
   const app = Fastify({ bodyLimit: 5 * 1024 * 1024 });
 
   app.get('/health', async (_request, reply) => {
@@ -34,9 +36,19 @@ export function createApp({ registry, sync, webhookSecret, allowedHosts, indexer
     return reply.code(graphify ? 200 : 503).send({ ok: !!graphify, graphify: graphify ?? null, queued: sync.queued });
   });
 
+  // Blocks DNS rebinding: these routes have no login.
+  const allowed = (hostname: string) => allowedHosts.includes(hostname);
+
+  app.get('/stats', async (request, reply) =>
+    allowed(request.hostname) ? stats.days : reply.code(403).send({ error: 'host not allowed' }),
+  );
+
   app.post('/mcp', async (request, reply) => {
-    // Blocks DNS rebinding: /mcp has no login.
-    if (!allowedHosts.includes(request.hostname)) return reply.code(403).send({ error: 'host not allowed' });
+    if (!allowed(request.hostname)) return reply.code(403).send({ error: 'host not allowed' });
+    for (const message of [request.body].flat() as { method?: string; params?: { name?: unknown } }[]) {
+      const name = message?.method === 'tools/call' ? String(message.params?.name) : message?.method;
+      if (message?.method === 'tools/call' || name === 'initialize') void stats.record(name!, request.headers['user-agent']);
+    }
     const server = createMcpServer(registry, queryGraph);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     reply.hijack();

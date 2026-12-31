@@ -4,6 +4,7 @@ import { loadRepos } from './config.js';
 import { githubApp } from './github.js';
 import { GraphifyIndexer } from './indexer.js';
 import { Registry } from './registry.js';
+import { Stats } from './stats.js';
 import { Sync } from './sync.js';
 
 function required(name: string): string {
@@ -13,7 +14,8 @@ function required(name: string): string {
 }
 
 const reposFile = process.env.REPOS_FILE ?? 'config/repos.json';
-const registry = await Registry.open(process.env.GRAPH_DOCKET_DATA_DIR ?? 'data');
+const dataDir = process.env.GRAPH_DOCKET_DATA_DIR ?? 'data';
+const registry = await Registry.open(dataDir);
 const indexer = new GraphifyIndexer(process.env.GRAPHIFY_BIN);
 const sync = new Sync({
   reposFile,
@@ -28,6 +30,7 @@ watchFile(reposFile, { interval: 5000 }, () => void reconcile());
 
 const app = createApp({
   registry,
+  stats: await Stats.open(dataDir),
   sync,
   webhookSecret: required('GITHUB_WEBHOOK_SECRET'),
   allowedHosts: (process.env.ALLOWED_HOSTS ?? 'localhost,127.0.0.1').split(',').map((h) => h.trim()),

@@ -13,6 +13,7 @@ import { branchMatches, parseRepo } from '../src/config.js';
 import { findCallers, godNodes, loadGraph, queryGraph } from '../src/graphStore.js';
 import { GraphifyIndexer, snippet } from '../src/indexer.js';
 import { Registry } from '../src/registry.js';
+import { Stats } from '../src/stats.js';
 import { Sync } from '../src/sync.js';
 
 test('repo forms and branch patterns', () => {
@@ -110,8 +111,8 @@ test('find_callers follows one direction, drops noise and counts what it omits',
     const map = new Map(ids.map((id) => [id, { id, label: id }]));
     return { nodes: map, adjacency: new Map(ids.map((id) => [id, links.filter((e) => e.source === id || e.target === id)])) };
   };
-  assert.doesNotMatch(findCallers(chain(7), 'n0'), /beyond depth/);
-  assert.match(findCallers(chain(8), 'n0'), /beyond depth/);
+  assert.doesNotMatch(findCallers(chain(11), 'n0'), /beyond depth/);
+  assert.match(findCallers(chain(12), 'n0'), /beyond depth/);
 });
 
 test('snippet keeps a multi-line call or signature together', () => {
@@ -146,7 +147,7 @@ test('push webhook indexes a branch and MCP serves it', async () => {
     cloneUrl: () => `file://${remote}`,
     openRepo: async () => ({ defaultBranch: 'main', token: 't', branches: async () => new Map([['main', git('rev-parse', 'main')]]) }),
   });
-  const app = createApp({ registry, sync, webhookSecret: 's', allowedHosts: ['127.0.0.1'], indexerVersion: () => indexer.version() });
+  const app = createApp({ registry, stats: await Stats.open(join(root, 'data')), sync, webhookSecret: 's', allowedHosts: ['127.0.0.1'], indexerVersion: () => indexer.version() });
   await app.listen({ host: '127.0.0.1', port: 0 });
   after(() => app.close());
   const url = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
@@ -192,6 +193,11 @@ test('push webhook indexes a branch and MCP serves it', async () => {
   assert.match(await call('get_god_nodes', { project: 'nope' }), /Unknown project/);
 
   assert.equal((await fetch(`${url}/health`)).status, 200);
+  const today = Object.values((await (await fetch(`${url}/stats`)).json()) as Record<string, Record<string, number>>)[0];
+  const counted = (name: string) => Object.entries(today).find(([key]) => key.startsWith(`${name} `))?.[1];
+  assert.equal(counted('initialize'), 1);
+  assert.equal(counted('get_god_nodes'), 2);
+  assert.deepEqual((await Stats.open(join(root, 'data'))).days, Object.fromEntries([[new Date().toISOString().slice(0, 10), today]]));
   assert.equal(await push('me/app', 'refs/heads/main', { deleted: true }), 202);
   await sync.idle();
   assert.equal(registry.list().length, 0);
